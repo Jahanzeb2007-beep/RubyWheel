@@ -1,21 +1,89 @@
-name: Auto Unzip
+
+name: Auto Extract All ZIP Files
+
 on:
   push:
-    paths: ['**.zip']
+    branches:
+      - main
   workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
   unzip:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: actions/checkout@v7
-      - run: |
-          unzip -o RubyWheel.zip -x '.github/*'
-          rm RubyWheel.zip
-          git config user.name github-actions
-          git config user.email github-actions@users.noreply.github.com
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Find and Extract Every ZIP
+        shell: bash
+        run: |
+          python3 <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          root = Path.cwd()
+          zip_files = [
+              p for p in root.rglob("*")
+              if p.is_file()
+              and p.suffix.lower() == ".zip"
+              and ".git" not in p.parts
+              and ".github" not in p.parts
+          ]
+
+          if not zip_files:
+              raise SystemExit("No ZIP files found.")
+
+          extracted = 0
+
+          for archive in zip_files:
+              print(f"Checking: {archive}")
+
+              try:
+                  with zipfile.ZipFile(archive, "r") as z:
+                      bad_file = z.testzip()
+
+                      if bad_file:
+                          print(f"Invalid ZIP: {archive}")
+                          continue
+
+                      for item in z.infolist():
+                          target = (root / item.filename).resolve()
+
+                          if not target.is_relative_to(root.resolve()):
+                              raise ValueError(
+                                  "Unsafe ZIP path detected"
+                              )
+
+                      z.extractall(root)
+
+                  print(f"Extracted: {archive}")
+                  extracted += 1
+
+              except (zipfile.BadZipFile, OSError, ValueError) as e:
+                  print(f"Skipped {archive}: {e}")
+
+          if extracted == 0:
+              raise SystemExit("No valid ZIP files extracted.")
+
+          print(f"Successfully extracted {extracted} ZIP file(s).")
+          PY
+
+      - name: Commit and Push Changes
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+
           git add -A
-          git commit -m "Unzipped project"
-          git push
-          
+
+          if ! git diff --cached --quiet; then
+            git commit -m "Automatically extract ZIP archives"
+            git push
+          else
+            echo "No changes to commit."
+          fi
