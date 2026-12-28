@@ -1,89 +1,52 @@
-
-name: Auto Extract All ZIP Files
+name: Auto Unzip and Build
 
 on:
   push:
-    branches:
-      - main
+    paths: ['**.zip']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  unzip:
+  unzip-build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+      - uses: actions/checkout@v7
 
-      - name: Find and Extract Every ZIP
-        shell: bash
+      - name: Unzip into place
         run: |
-          python3 <<'PY'
-          import zipfile
-          from pathlib import Path
+          shopt -s nullglob
+          for z in *.zip; do
+            tmp=$(mktemp -d)
+            unzip -q -o "$z" -d "$tmp"
+            f=$(find "$tmp" -name 'settings.gradle*' | head -n 1)
+            if [ -n "$f" ]; then src=$(dirname "$f"); else src="$tmp"; fi
+            rm -rf "$src/.github"
+            cp -a "$src"/. .
+            rm "$z"
+          done
 
-          root = Path.cwd()
-          zip_files = [
-              p for p in root.rglob("*")
-              if p.is_file()
-              and p.suffix.lower() == ".zip"
-              and ".git" not in p.parts
-              and ".github" not in p.parts
-          ]
-
-          if not zip_files:
-              raise SystemExit("No ZIP files found.")
-
-          extracted = 0
-
-          for archive in zip_files:
-              print(f"Checking: {archive}")
-
-              try:
-                  with zipfile.ZipFile(archive, "r") as z:
-                      bad_file = z.testzip()
-
-                      if bad_file:
-                          print(f"Invalid ZIP: {archive}")
-                          continue
-
-                      for item in z.infolist():
-                          target = (root / item.filename).resolve()
-
-                          if not target.is_relative_to(root.resolve()):
-                              raise ValueError(
-                                  "Unsafe ZIP path detected"
-                              )
-
-                      z.extractall(root)
-
-                  print(f"Extracted: {archive}")
-                  extracted += 1
-
-              except (zipfile.BadZipFile, OSError, ValueError) as e:
-                  print(f"Skipped {archive}: {e}")
-
-          if extracted == 0:
-              raise SystemExit("No valid ZIP files extracted.")
-
-          print(f"Successfully extracted {extracted} ZIP file(s).")
-          PY
-
-      - name: Commit and Push Changes
+      - name: Commit files
         run: |
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"
-
           git add -A
+          git diff --cached --quiet || (git commit -m "Auto unzip" && git push)
 
-          if ! git diff --cached --quiet; then
-            git commit -m "Automatically extract ZIP archives"
-            git push
-          else
-            echo "No changes to commit."
-          fi
+      - uses: actions/setup-java@v7
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build APK
+        run: gradle assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: RubyWheel-APK
+          path: app/build/outputs/apk/debug/*.apk
