@@ -2,8 +2,6 @@
 #include <random>
 
 static const int SEG[9] = {0,2,1,0,2,0,2,0,2};
-static const long long LAUNCH = 1798416000000LL; 
-static const long long CYCLE = 23000;            
 
 
 static void odds(long long day, int o[3]) {
@@ -13,8 +11,6 @@ static void odds(long long day, int o[3]) {
   o[1] = big; o[hot] = 100 - big - cold; o[2 - hot] = cold;
 }
 #define FN(t,n) extern "C" JNIEXPORT t JNICALL Java_com_rubywheel_game_GameView_##n
-FN(jlong, round)(JNIEnv*, jclass, jlong now) { return (now - LAUNCH) / CYCLE + 1; }
-FN(jint, phase)(JNIEnv*, jclass, jlong now) { return (jint)(now % CYCLE); }
 FN(jint, type)(JNIEnv*, jclass, jint i) { return SEG[i]; }
 FN(jint, percent)(JNIEnv*, jclass, jlong day, jint t) { int o[3]; odds(day, o); return o[t]; }
 
