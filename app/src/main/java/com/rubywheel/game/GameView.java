@@ -24,7 +24,14 @@ public class GameView extends View {
   float rot = 0, from = 0, to = 0, s, ox, oy;
   boolean mute, spinning;
   String past, report;
-  Bitmap gem, logo;
+  Bitmap gem, load, board, disc, h0, h2;
+  long base;
+  Bitmap img(int id) { return BitmapFactory.decodeResource(getResources(), id); }
+  void pic(Canvas c, Bitmap b, float l, float t, float r, float bt) {
+    p.setShader(null); p.setColor(-1); p.setFilterBitmap(true);
+    c.drawBitmap(b, null, new RectF(l, t, r, bt), p);
+  }
+  void toast(String m) { android.widget.Toast.makeText(getContext(), m, 0).show(); }
   int lastTick = -1;
   long winAt = 0;
   void ruby(Canvas c, float x, float y, float r) {
@@ -37,7 +44,10 @@ public class GameView extends View {
 
   public GameView(Context c) {
     super(c);
-    logo = BitmapFactory.decodeResource(getResources(), R.drawable.logo);
+    load = img(R.drawable.loading); board = img(R.drawable.board); disc = img(R.drawable.disc);
+    h0 = img(R.drawable.h0); h2 = img(R.drawable.h2);
+    base = sp.getLong("base", -1);
+    if (base < 0) { base = round(System.currentTimeMillis()); sp.edit().putLong("base", base).apply(); }
     gem = BitmapFactory.decodeResource(getResources(), R.drawable.ruby);
     sp = c.getSharedPreferences("g", 0);
     coins = sp.getLong("coins", 2000000);
@@ -124,20 +134,20 @@ public class GameView extends View {
   public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); music(f); }
 
   protected void onDraw(Canvas c) {
-    s = Math.min(getWidth() / 720f, getHeight() / 1280f);
-    ox = (getWidth() - 720 * s) / 2; oy = (getHeight() - 1280 * s) / 2;
-    p.setShader(new LinearGradient(0, 0, 0, getHeight(), 0xff7a0c24, 0xff1c0208, Shader.TileMode.CLAMP));
-    c.drawPaint(p); p.setShader(null);
+    s = Math.min(getWidth() / 1449f, getHeight() / 2576f);
+    ox = (getWidth() - 1449 * s) / 2; oy = (getHeight() - 2576 * s) / 2;
+    c.drawColor(0xff24040f);
     c.translate(ox, oy); c.scale(s, s);
     long now = System.currentTimeMillis(), day = (now + 18000000) / 86400000;
     postInvalidateOnAnimation();
-    if (now - opened < 2500) {
-      float z = 310 + 8 * (float) Math.sin(now / 180.0);
-      p.setColor(-1); p.setFilterBitmap(true);
-      c.drawBitmap(logo, null, new RectF(360 - z, 460 - z, 360 + z, 460 + z), p);
-      text(c, "Loading... " + (now - opened) / 25 + "%", 360, 1040, 34, -1);
-      box(c, 110, 1070, 610, 1100, 0xff44306a, 0xff44306a);
-      box(c, 110, 1070, 110 + 500 * (now - opened) / 2500f, 830, 0xffffe070, 0xffff8000);
+    int gold = 0xffffe0a0;
+    if (now - opened < 3000) {
+      float k = (now - opened) / 3000f, end = 236 + 977 * k;
+      pic(c, load, 0, 0, 1449, 2576);
+      p.setShader(new LinearGradient(236, 0, end + 1, 0, 0xffb00018, 0xffffc030, Shader.TileMode.CLAMP));
+      c.drawRoundRect(236, 2060, end, 2108, 24, 24, p);
+      ball(c, end, 2084, 26, 0xffffffff, 0x00ffa000);
+      text(c, "Loading... " + (int) (k * 100) + "%", 724, 1970, 68, gold);
       return;
     }
     long r = round(now);
@@ -155,8 +165,7 @@ public class GameView extends View {
       chime(523, 659, 784);
     }
     if (spinning) {
-      float k = Math.min(1, (ph - 15000) / 5000f);
-      if (ph < 15000) k = 1;
+      float k = ph < 15000 ? 1 : Math.min(1, (ph - 15000) / 5000f);
       rot = from + (to - from) * (1 - (float) Math.pow(1 - k, 3));
       int tick = (int) ((rot + 20) / 40);
       if (tick != lastTick && k < 1) { lastTick = tick; chime(1500); }
@@ -164,7 +173,7 @@ public class GameView extends View {
         spinning = false; coins += won;
         past = type(seg) + past.substring(0, Math.min(8, past.length()));
         if (staked > 0) {
-          report = "Round " + r + ": bet " + staked + (won > 0 ? ", won " + won : ", lost") + "\n" + report;
+          report = "Round " + (r - base) + ": bet " + staked + (won > 0 ? ", won " + won : ", lost") + "\n" + report;
           String[] a = report.split("\n");
           if (a.length > 15) report = report.substring(0, report.lastIndexOf(a[15]));
           panel = 4;
@@ -175,66 +184,47 @@ public class GameView extends View {
         bet = new long[3]; save();
       }
     }
-    int sec = (15999 - ph) / 1000;
-    if (ph < 15000) {
-      sec = (15000 - ph + 999) / 1000;
-      if (sec <= 3 && sec != lastSec) { lastSec = sec; chime(1047); }
-    }
 
-    text(c, "Round: " + r, 130, 55, 30, -1);
-    String[] icon = {"👥", "?", "📋", mute ? "🔇" : "🔊"};
-    for (int i = 0; i < 4; i++) {
-      ball(c, 665, 70 + i * 90, 38, 0xffffe080, 0xffa06000);
-      text(c, icon[i], 665, 83 + i * 90, 36, -1);
-    }
-    ball(c, 340, 390, 285, 0xffffe890, 0xff8a5000);
-    c.save(); c.rotate(rot, 340, 390);
-    for (int i = 0; i < 9; i++) {
-      p.setColor(type(i) == 1 ? 0xff6a1aa0 : i % 2 == 0 ? 0xffa80c28 : 0xffe02848);
-      c.drawArc(80, 130, 600, 650, -110 + i * 40, 40, true, p);
-    }
-    for (int i = 0; i < 9; i++) {
-      c.save(); c.rotate(i * 40, 340, 390); fruit(c, type(i), 340, 205, 45); c.restore();
-    }
+    pic(c, board, 0, 0, 1449, 2576);
+    c.save();
+    Path path = new Path(); path.addCircle(725, 942, 418, Path.Direction.CW); c.clipPath(path);
+    c.rotate(rot, 725, 942);
+    pic(c, disc, 307, 524, 1143, 1360);
     c.restore();
-    for (int i = 0; i < 18; i++) {
-      double g = i * Math.PI / 9;
-      boolean on = (i + now / 200) % 2 == 0;
-      ball(c, 340 + 272 * (float) Math.cos(g), 390 + 272 * (float) Math.sin(g), 9,
-          on ? -1 : 0xffff80ff, on ? 0xffffc000 : 0xff601080);
+    c.save();
+    path.reset(); path.addCircle(725, 942, 170, Path.Direction.CW);
+    path.moveTo(664, 418); path.lineTo(786, 418); path.lineTo(725, 552); path.close();
+    c.clipPath(path); pic(c, board, 0, 0, 1449, 2576);
+    c.restore();
+    if (ph < 15000) {
+      int sec = (15000 - ph + 999) / 1000;
+      if (sec <= 3 && sec != lastSec) { lastSec = sec; chime(1047); }
+      ball(c, 725, 942, 105, sec <= 3 ? 0xffff4040 : 0xffd01838, 0xff500010);
+      text(c, "" + sec, 725, 985, 120, gold);
     }
-    ball(c, 340, 390, 75, 0xffff6078, 0xff700010);
-    boolean red = ph < 15000 && sec <= 3;
-    text(c, ph < 15000 ? "" + sec : "★", 340, 413, 68, red ? 0xffff2020 : 0xffffd740);
-    Path a = new Path(); a.moveTo(310, 95); a.lineTo(370, 95); a.lineTo(340, 165); a.close();
-    p.setColor(0xffff2060); c.drawPath(a, p);
+    double g = now / 400.0;
+    for (int i = 0; i < 6; i++)
+      ball(c, 725 + 530 * (float) Math.cos(i * 1.05 + 0.3), 942 + 500 * (float) Math.sin(i * 1.05 + 0.3),
+          3 + 5 * (float) Math.abs(Math.sin(g + i)), 0xffffffff, 0x00ffc040);
 
-    box(c, 570, 640, 710, 710, 0xffff60c0, 0xffa00070);
-    text(c, "Repeat", 640, 685, 30, -1);
-    box(c, 20, 730, 700, 790, 0xff90182c, 0xff4a0810);
-    text(c, "NEW", 55, 732, 22, 0xffffd740);
-    for (int i = 0; i < past.length(); i++) fruit(c, past.charAt(i) - '0', 60 + i * 74, 762, 20);
-    for (int i = 0; i < 3; i++) {
-      float x = 20 + i * 230;
-      box(c, x, 810, x + 220, 1010, 0xffd0203c, 0xff600818);
-      fruit(c, i, x + 80, 905, 45);
-      text(c, i == 1 ? "x8" : "x2", x + 170, 930, 50, 0xffffd740);
-      text(c, "" + bet[i], x + 110, 850, 32, -1);
+    text(c, "Round: " + (r - base), 349, 393, 50, gold);
+    for (int i = 0; i < past.length(); i++) {
+      float x = 178 + i * 125;
+      if (past.charAt(i) == '1') text(c, "77", x + 42, 1605, 60, 0xffffd740);
+      else pic(c, past.charAt(i) == '0' ? h0 : h2, x, 1543, x + 84, 1624);
     }
-    box(c, 20, 1030, 700, 1110, 0xff801428, 0xff400810);
-    text(c, "Player  •  ID " + sp.getInt("id", 1001), 190, 1080, 28, -1);
-    text(c, "" + coins, 500, 1082, 34, 0xffff80a0);
-    ruby(c, 395, 1070, 30);
-    ball(c, 660, 1070, 28, 0xffffe070, 0xffc07000);
-    text(c, "+", 660, 1085, 46, -1);
-    for (int i = 0; i < 5; i++) {
-      float x = 80 + i * 140;
-      ball(c, x, 1185, chip == i ? 66 : 54, 0xff60e0ff, 0xff2040a0);
-      text(c, CL[i], x, 1197, 34, -1);
-    }
+    for (int i = 0; i < 3; i++) text(c, "" + bet[i], 328 + i * 395, 1735, 50, gold);
+    text(c, "" + coins, 965, 2118, 56, gold);
+    p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(10); p.setColor(0xffffe060);
+    p.setShadowLayer(24, 0, 0, 0xffffc000);
+    c.drawCircle(257 + chip * 234, 2292, 101, p);
+    p.clearShadowLayer(); p.setStyle(Paint.Style.FILL);
+    if (mute) { p.setStrokeWidth(14); p.setColor(0xffffffff); c.drawLine(1215, 787, 1295, 867, p); }
+
     if (panel > 0) {
-      p.setColor(0xf2280410); c.drawRect(0, 0, 720, 1280, p);
-      text(c, "⬅  ✕", 90, 80, 44, -1);
+      p.setColor(0xf2280410); c.drawRect(-ox / s, -oy / s, 1449 + ox / s, 2576 + oy / s, p);
+      c.save(); c.scale(2.0125f, 2.0125f);
+      text(c, "\u2b05  \u2715", 90, 80, 44, -1);
       String body;
       if (panel == 1) body = "PLAYERS (this phone)\nPlayer  ID " + sp.getInt("id", 1001) + "\nRuby: " + coins;
       else if (panel == 2) body = "HOW TO PLAY\n1. Pick a chip\n2. Tap Cherry, 77 or Lemon\n3. Bet within 15 seconds\n4. Wheel spins for 5 seconds\nCherry and Lemon pay x2\n77 pays x8\nToday's chances:\nCherry " + percent(day, 0)
@@ -246,26 +236,35 @@ public class GameView extends View {
       if (panel == 4 && now - winAt < 4000)
         for (int i = 0; i < 24; i++)
           ruby(c, (i * 137) % 720, ((now - winAt) * (3 + i % 4) / 8f + i * 97) % 1300, 18 + i % 3 * 8);
+      c.restore();
     }
   }
 
   public boolean onTouchEvent(MotionEvent e) {
-    if (e.getAction() != MotionEvent.ACTION_DOWN || System.currentTimeMillis() - opened < 2500) return true;
+    if (e.getAction() != MotionEvent.ACTION_DOWN || System.currentTimeMillis() - opened < 3000) return true;
     float x = (e.getX() - ox) / s, y = (e.getY() - oy) / s;
-    if (panel > 0) { if (y < 140) panel = 0; return true; }
-    if (x > 620 && y < 385) {
-      int i = Math.max(0, (int) ((y - 25) / 90));
+    if (panel > 0) { if (y < 280) panel = 0; return true; }
+    if (x > 1185 && y > 320 && y < 900) {
+      int i = Math.min(3, (int) ((y - 316) / 146));
       if (i < 3) panel = i + 1; else { mute = !mute; music(true); }
+      chime(880);
+      return true;
     }
-    if (y > 1120) chip = Math.max(0, Math.min(4, (int) ((x - 10) / 140)));
-    if (y > 1030 && y < 1110 && x > 620) { coins += 500000; save(); }
-    if (phase(System.currentTimeMillis()) < 15000) {
-      long total = bet[0] + bet[1] + bet[2];
-      if (y > 810 && y < 1010) {
-        int i = Math.max(0, Math.min(2, (int) ((x - 20) / 230)));
-        if (total + CHIP[chip] <= coins) { bet[i] += CHIP[chip]; chime(880); }
-      }
-      if (x > 570 && y > 640 && y < 710 && last[0] + last[1] + last[2] <= coins) bet = last.clone();
+    if (y > 2180 && y < 2410) { chip = Math.max(0, Math.min(4, (int) ((x - 140) / 234))); chime(880); }
+    if (y > 2040 && y < 2165 && x > 1170) { coins += 500000; save(); chime(988, 1319); toast("+500K free Ruby"); }
+    boolean boxTap = y > 1668 && y < 2003 && x > 145 && x < 1305;
+    boolean repeat = x > 1030 && y > 1370 && y < 1495;
+    if (!boxTap && !repeat) return true;
+    if (phase(System.currentTimeMillis()) >= 15000) { toast("Bets are closed"); return true; }
+    long total = bet[0] + bet[1] + bet[2];
+    if (boxTap) {
+      int i = Math.max(0, Math.min(2, (int) ((x - 133) / 394)));
+      if (total + CHIP[chip] <= coins) { bet[i] += CHIP[chip]; chime(880); } else toast("Not enough Ruby");
+    } else {
+      long need = last[0] + last[1] + last[2];
+      if (need == 0) toast("No previous bet yet");
+      else if (need > coins) toast("Not enough Ruby");
+      else { bet = last.clone(); chime(880, 1047); }
     }
     return true;
   }

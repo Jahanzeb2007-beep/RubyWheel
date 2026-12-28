@@ -1,7 +1,7 @@
 #include <jni.h>
 #include <random>
 
-static const int SEG[9] = {2,0,2,1,0,2,0,2,0};
+static const int SEG[9] = {0,2,1,0,2,0,2,0,2};
 static const long long LAUNCH = 1798416000000LL; 
 static const long long CYCLE = 23000;            
 
